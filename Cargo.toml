@@ -1,0 +1,22 @@
+[workspace]
+resolver = "3"
+members = ["plugins/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+# Pinned to one Pumpkin commit. Plugins must be built against the same plugin API
+# version the server runs, so bump this rev together with your server.
+pumpkin-plugin-api-v0_2 = { git = "https://github.com/Pumpkin-MC/Pumpkin", rev = "8f0bc951ed2e47dadd4482e89a70f8c01e1c585c" }
+tracing = "=0.1.44"
+fastrand = "=2.5.0"
+
+[profile.release]
+# Smaller .wasm files
+opt-level = "s"
+lto = true
+strip = true

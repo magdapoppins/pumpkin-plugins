@@ -1,0 +1,3 @@
+# Pumpkin plugins are WebAssembly components, so `cargo build` targets WASM by default.
+[build]
+target = "wasm32-wasip3"
