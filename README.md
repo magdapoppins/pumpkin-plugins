@@ -9,6 +9,7 @@ Welcome to read, copy and change.
 | [welcome-message](plugins/welcome-message) | Greets players privately when they join |
 | [bed-teleport](plugins/bed-teleport) | `/bed` teleports you back to your bed |
 | [rainbow-flowers](plugins/rainbow-flowers) | Flowers near players keep changing into other flowers |
+| [village-roads](plugins/village-roads) | Paths run between neighbouring villages, so you can follow one to the next |
 
 ## Requirements
 

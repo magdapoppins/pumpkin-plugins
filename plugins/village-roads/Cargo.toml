@@ -1,0 +1,14 @@
+[package]
+name = "village-roads"
+description = "Paths run between neighbouring villages, so you can follow one to the next"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+pumpkin-plugin-api-v0_2.workspace = true
+tracing.workspace = true
