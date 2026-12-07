@@ -35,8 +35,9 @@ const READY_CHUNKS: i32 = 4;
 /// How many runs a loaded village is left alone first, so villagers can take the workstations
 /// in the village's own workshops. 12 runs of 5 seconds is a minute.
 const SETTLE_RUNS: u32 = 12;
-/// Villagers this far from the center, in blocks, count as living in the village. It matches the
-/// largest village the server can build, 128 blocks from its center.
+/// Villagers this far from the center, in blocks, count as living in the village. The largest
+/// villages reach 116 blocks out, and this leaves room for the center piece's own size and for
+/// villagers who wander a little past the last houses.
 const VILLAGE_RADIUS: f64 = 128.0;
 /// The overworld's height range, so the search box covers the whole village.
 const MIN_Y: f64 = -64.0;

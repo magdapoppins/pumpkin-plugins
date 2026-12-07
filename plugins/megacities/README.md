@@ -19,10 +19,12 @@ You need a Pumpkin server built from the commit in the root [`Cargo.toml`](../..
 
 **Optional: bigger villages.** Village size is compiled into the server, so neither a datapack nor a plugin can change it. In your Pumpkin checkout, raise these two settings in each of the five `assets/datapack/data/minecraft/worldgen/structure/village_*.json` files:
 
-| Setting | Vanilla | Largest Pumpkin allows |
+| Setting | Vanilla | Largest that works |
 | --- | --- | --- |
 | `size` | 6 | 20 |
-| `max_distance_from_center` | 80 | 128 |
+| `max_distance_from_center` | 80 | 116 |
+
+Don't go above 116, even though Pumpkin accepts up to 128. A chunk only builds the parts of villages that start up to 8 chunks (128 blocks) away, and villages also need 12 blocks around their buildings to blend them into the land. Vanilla rejects anything over 128 including those 12 blocks, but Pumpkin doesn't check. At 128, houses at the edge of a village reach a chunk that never builds them, and they end in a straight cut along the chunk border.
 
 Then regenerate and rebuild:
 
