@@ -48,6 +48,14 @@ fn start_chunk(
     (region.0 * spacing + offset_x, region.1 * spacing + offset_z)
 }
 
+/// The region a chunk belongs to.
+pub fn region_of_chunk(chunk: (i32, i32)) -> Region {
+    (
+        chunk.0.div_euclid(VILLAGE_SPACING),
+        chunk.1.div_euclid(VILLAGE_SPACING),
+    )
+}
+
 /// Every region that overlaps the square of the given radius around `center`.
 pub fn regions_around(center: Point, radius: i32) -> Vec<Region> {
     regions_in_box(
@@ -114,6 +122,62 @@ pub fn closest_point_on_road(p: (f64, f64), a: Point, b: Point) -> (f64, f64) {
     (ax + t * dx, az + t * dz)
 }
 
+/// Where lantern posts stand along the road between `a` and `b`: every `spacing` blocks,
+/// `offset` blocks to one side of its middle, leaving out the first and last `clearance` blocks.
+/// Both ends give the same posts, so every chunk the road crosses agrees on them.
+pub fn post_spots(a: Point, b: Point, spacing: i32, offset: f64, clearance: f64) -> Vec<Point> {
+    let (a, b) = (a.min(b), a.max(b));
+    let length = (distance_squared(a, b) as f64).sqrt();
+    if length == 0.0 {
+        return Vec::new();
+    }
+    let (ux, uz) = (f64::from(b.0 - a.0) / length, f64::from(b.1 - a.1) / length);
+    (1..)
+        .map(|n| f64::from(n * spacing))
+        .take_while(|&along| along <= length - clearance)
+        .filter(|&along| along >= clearance)
+        .map(|along| {
+            // Sideways is the road's direction turned a quarter.
+            let x = f64::from(a.0) + ux * along - uz * offset;
+            let z = f64::from(a.1) + uz * along + ux * offset;
+            (x.floor() as i32, z.floor() as i32)
+        })
+        .collect()
+}
+
+/// The blocks on the road from `from` towards `to`, between `nearest` and `furthest` blocks
+/// out from `from`, nearest first.
+pub fn columns_along(from: Point, to: Point, nearest: i32, furthest: i32) -> Vec<Point> {
+    let length = (distance_squared(from, to) as f64).sqrt();
+    if length == 0.0 {
+        return Vec::new();
+    }
+    let (ux, uz) = (
+        f64::from(to.0 - from.0) / length,
+        f64::from(to.1 - from.1) / length,
+    );
+    let mut columns: Vec<Point> = Vec::new();
+    for along in nearest..=furthest {
+        let column = (
+            (f64::from(from.0) + ux * f64::from(along)).floor() as i32,
+            (f64::from(from.1) + uz * f64::from(along)).floor() as i32,
+        );
+        if columns.last() != Some(&column) {
+            columns.push(column);
+        }
+    }
+    columns
+}
+
+/// The `rotation` of a standing sign at `sign` whose front faces `towards`. Rotation 0 faces
+/// south (positive z), and each step turns it a sixteenth clockwise, so 4 faces west.
+pub fn sign_rotation(sign: Point, towards: Point) -> u8 {
+    let dx = f64::from(towards.0) - (f64::from(sign.0) + 0.5);
+    let dz = f64::from(towards.1) - (f64::from(sign.1) + 0.5);
+    let degrees = (-dx).atan2(dz).to_degrees();
+    ((degrees / 22.5).round() as i32).rem_euclid(16) as u8
+}
+
 /// `java.util.Random`, which vanilla uses to place structures. Matching it exactly is what puts
 /// our villages where the game puts them.
 struct JavaRandom {
@@ -170,5 +234,48 @@ mod tests {
     #[test]
     fn start_chunk_matches_vanilla() {
         assert_eq!(start_chunk(123, (0, 0), 32, 8, 14_357_620), (5, 4));
+    }
+
+    #[test]
+    fn region_of_chunk_rounds_down() {
+        assert_eq!(region_of_chunk((0, 33)), (0, 0));
+        assert_eq!(region_of_chunk((34, -1)), (1, -1));
+    }
+
+    #[test]
+    fn posts_are_the_same_from_both_ends() {
+        let (a, b) = ((100, -40), (-300, 260));
+        assert_eq!(
+            post_spots(a, b, 32, 2.5, 32.0),
+            post_spots(b, a, 32, 2.5, 32.0)
+        );
+    }
+
+    #[test]
+    fn posts_stand_beside_the_road_and_clear_of_villages() {
+        let (a, b) = ((0, 0), (200, 0));
+        let posts = post_spots(a, b, 32, 2.5, 32.0);
+        assert_eq!(
+            posts.iter().map(|p| p.0).collect::<Vec<_>>(),
+            [32, 64, 96, 128, 160]
+        );
+        assert!(posts.iter().all(|p| p.1 == 2));
+    }
+
+    #[test]
+    fn columns_along_follow_the_road() {
+        assert_eq!(
+            columns_along((0, 0), (0, -100), 4, 6),
+            [(0, -4), (0, -5), (0, -6)]
+        );
+    }
+
+    #[test]
+    fn signs_face_the_village() {
+        let village = (0, 0);
+        assert_eq!(sign_rotation((0, 10), village), 8); // south of it, facing north
+        assert_eq!(sign_rotation((-1, -11), village), 0); // north of it, facing south
+        assert_eq!(sign_rotation((10, -1), village), 4); // east of it, facing west
+        assert_eq!(sign_rotation((-11, -1), village), 12); // west of it, facing east
     }
 }
