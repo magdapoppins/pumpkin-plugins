@@ -1,9 +1,9 @@
-//! megacities: every village has a villager of each profession.
+//! megacities: every village has a villager of each profession, and iron golems to keep it safe.
 //!
 //! The villagers themselves come from the village's homes, one per bed, so they all have a place
-//! to sleep. This plugin only hands out jobs: once a village has had time to settle, it gives each
-//! profession nobody there has yet to an unemployed villager, and places that profession's
-//! workstation next to them.
+//! to sleep. Once a village has had time to settle, this plugin gives each profession nobody there
+//! has yet to an unemployed villager, and places that profession's workstation next to them. It
+//! also adds iron golems in proportion to the village's size, spread out among the homes.
 
 mod layout;
 
@@ -17,7 +17,8 @@ use std::{
 
 use layout::Point;
 use pumpkin_plugin_api_v0_2::{
-    Context, Plugin, PluginMetadata, Result, Server, Villager, VillagerData, VillagerProfession,
+    Context, EntityType, Plugin, PluginMetadata, Result, Server, Villager, VillagerData,
+    VillagerProfession,
     common::BlockPos,
     entity::Entity,
     host::world::{BlockFlags, World, resolve_block_state},
@@ -46,11 +47,17 @@ const MAX_Y: f64 = 320.0;
 const WORKSTATION_REACH: i32 = 6;
 /// ...and at most this many blocks above or below the villager's feet, so not on a roof.
 const WORKSTATION_STEP: i32 = 2;
+/// One iron golem for every this many villagers, rounded up, so every village has at least one.
+/// Before 1.14, Minecraft used the same ratio for how many golems a village could have.
+const VILLAGERS_PER_GOLEM: usize = 10;
+/// A new golem goes on open ground at most this far from the villager it guards, in blocks.
+const GOLEM_REACH: i32 = 4;
 
-/// Saved in the village's start chunk once every profession is there, so the village isn't
-/// looked at again, even after a restart.
+/// Saved in the village's start chunk once it has every profession, and once it has its golems,
+/// so the village isn't looked at again, even after a restart.
 const NAMESPACE: &str = "megacities";
-const DONE_KEY: &str = "all-professions-v2";
+const JOBS_KEY: &str = "all-professions-v2";
+const GOLEMS_KEY: &str = "golems-v1";
 
 /// Block properties as name and value, like `("face", "floor")`.
 type Properties = &'static [(&'static str, &'static str)];
@@ -102,7 +109,8 @@ static PALETTE: OnceLock<Palette> = OnceLock::new();
 
 #[derive(Default)]
 struct Villages {
-    /// Per world: villages that have every profession, so they aren't looked at again.
+    /// Per world: villages that have every profession and their golems, so they aren't looked
+    /// at again.
     done: HashSet<(String, Point)>,
     /// Per world: how many more runs each loaded village is left to settle.
     settling: HashMap<(String, Point), u32>,
@@ -162,7 +170,8 @@ impl Plugin for Megacities {
     }
 }
 
-/// Hands out jobs in every village a player is standing near, once it has settled.
+/// Hands out jobs and adds golems in every village a player is standing near, once it has
+/// settled.
 async fn visit_villages(server: Server) {
     if RUNNING.swap(true, Ordering::AcqRel) {
         return;
@@ -203,7 +212,11 @@ async fn visit_villages(server: Server) {
             let Some(start) = world.get_chunk(chunk_x, chunk_z) else {
                 continue;
             };
-            if start.has_custom_data(NAMESPACE, DONE_KEY) {
+            // Villages from before golems were added already have their jobs, but still get
+            // their golems.
+            let has_jobs = start.has_custom_data(NAMESPACE, JOBS_KEY);
+            let has_golems = start.has_custom_data(NAMESPACE, GOLEMS_KEY);
+            if has_jobs && has_golems {
                 villages().done.insert(key);
                 continue;
             }
@@ -214,18 +227,37 @@ async fn visit_villages(server: Server) {
                 continue;
             }
 
-            if hand_out_jobs(&world, center, palette).await {
-                // If the chunk unloaded meanwhile, it isn't marked. The next visit then finds
-                // every profession already there and changes nothing.
-                if let Some(start) = world.get_chunk(chunk_x, chunk_z) {
-                    start.set_custom_data(NAMESPACE, DONE_KEY, &byte_tree(1));
+            let mut finished = true;
+            if !has_jobs {
+                if hand_out_jobs(&world, center, palette).await {
+                    mark(&world, (chunk_x, chunk_z), JOBS_KEY);
+                } else {
+                    finished = false;
                 }
+            }
+            if !has_golems {
+                if guard_village(&world, center).await {
+                    mark(&world, (chunk_x, chunk_z), GOLEMS_KEY);
+                } else {
+                    finished = false;
+                }
+            }
+
+            if finished {
                 villages().done.insert(key);
             } else {
                 // Wait a while for babies to grow up or more villagers to load before trying again.
                 villages().settling.insert(key, SETTLE_RUNS);
             }
         }
+    }
+}
+
+/// Saves in the village's start chunk that a step is done. If the chunk unloaded meanwhile, it
+/// isn't marked. The next visit then finds the step already done and changes nothing.
+fn mark(world: &World, (chunk_x, chunk_z): (i32, i32), key: &str) {
+    if let Some(start) = world.get_chunk(chunk_x, chunk_z) {
+        start.set_custom_data(NAMESPACE, key, &byte_tree(1));
     }
 }
 
@@ -249,11 +281,7 @@ fn settled(key: &(String, Point)) -> bool {
 /// Gives each profession nobody in the village has to an unemployed adult villager, with a
 /// workstation next to them. Returns true once every profession is there.
 async fn hand_out_jobs(world: &World, center: Point, palette: &Palette) -> bool {
-    let (x, z) = (f64::from(center.0), f64::from(center.1));
-    let entities = world.get_entities_in_box(
-        (x - VILLAGE_RADIUS, MIN_Y, z - VILLAGE_RADIUS),
-        (x + VILLAGE_RADIUS, MAX_Y, z + VILLAGE_RADIUS),
-    );
+    let entities = village_entities(world, center);
     // Spots without villagers have no village, because the biome didn't allow one or it's a
     // zombie village. They're looked at again later, in case the villagers hadn't loaded yet.
     let mut professions = Vec::new();
@@ -332,6 +360,129 @@ async fn hand_out_jobs(world: &World, center: Point, palette: &Palette) -> bool 
         );
     }
     still_missing == 0
+}
+
+/// Everything within reach of a village's center.
+fn village_entities(world: &World, center: Point) -> Vec<Entity> {
+    let (x, z) = (f64::from(center.0), f64::from(center.1));
+    world.get_entities_in_box(
+        (x - VILLAGE_RADIUS, MIN_Y, z - VILLAGE_RADIUS),
+        (x + VILLAGE_RADIUS, MAX_Y, z + VILLAGE_RADIUS),
+    )
+}
+
+/// Where an entity stands, seen from above.
+fn spot_of(entity: &Entity) -> Point {
+    let (x, _, z) = entity.get_position();
+    (x.floor() as i32, z.floor() as i32)
+}
+
+/// Adds iron golems until the village has one for every `VILLAGERS_PER_GOLEM` villagers, golems it
+/// already has included. Returns false if there are no villagers here, or none have loaded yet.
+async fn guard_village(world: &World, center: Point) -> bool {
+    let mut villagers = Vec::new();
+    let mut golems = Vec::new();
+    for entity in village_entities(world, center) {
+        match entity.get_type() {
+            EntityType::Villager => villagers.push(entity),
+            EntityType::IronGolem => golems.push(spot_of(&entity)),
+            _ => {}
+        }
+    }
+    if villagers.is_empty() {
+        return false;
+    }
+
+    let wanted = villagers.len().div_ceil(VILLAGERS_PER_GOLEM);
+    let mut added = 0;
+    while golems.len() < wanted && !villagers.is_empty() {
+        // Spread the golems out: each new one goes to the villager farthest from every golem so
+        // far. Golems stroll around the village by themselves, but this way they start out
+        // covering all of it. A village without golems gets its first one in the middle.
+        let distance_to_golems = |villager: &Entity| {
+            let spot = spot_of(villager);
+            golems
+                .iter()
+                .map(|&golem| layout::distance_squared(spot, golem))
+                .min()
+        };
+        let index = if golems.is_empty() {
+            (0..villagers.len())
+                .min_by_key(|&i| layout::distance_squared(spot_of(&villagers[i]), center))
+        } else {
+            (0..villagers.len()).max_by_key(|&i| distance_to_golems(&villagers[i]))
+        };
+        let Some(index) = index else {
+            break;
+        };
+        // Whether or not a golem fits next to this villager, don't try them again.
+        let villager = villagers.swap_remove(index);
+        if let Some(spot) = golem_spot(world, &villager) {
+            world.spawn_entity(EntityType::IronGolem, spot).await;
+            golems.push(spot_of(&villager));
+            added += 1;
+        }
+    }
+
+    if added > 0 {
+        tracing::info!(
+            "megacities added {added} iron golems to the village at {} {}, which now has {}",
+            center.0,
+            center.1,
+            golems.len()
+        );
+    }
+    if golems.len() < wanted {
+        // Rare, as nearly every villager has a street or garden nearby. Trying again wouldn't
+        // find more room, so the village keeps the golems it has.
+        tracing::info!(
+            "megacities found room for only {} of {wanted} iron golems in the village at {} {}",
+            golems.len(),
+            center.0,
+            center.1
+        );
+    }
+    true
+}
+
+/// Solid ground near a villager with room for a golem, nearest first, as the golem's position.
+fn golem_spot(world: &World, villager: &Entity) -> Option<(f64, f64, f64)> {
+    let (x, y, z) = villager.get_position();
+    let (x, feet, z) = (x.floor() as i32, y.floor() as i32, z.floor() as i32);
+
+    let mut offsets: Vec<(i32, i32)> = (-GOLEM_REACH..=GOLEM_REACH)
+        .flat_map(|dx| (-GOLEM_REACH..=GOLEM_REACH).map(move |dz| (dx, dz)))
+        // Not on top of the villager.
+        .filter(|&offset| offset != (0, 0))
+        .collect();
+    offsets.sort_by_key(|(dx, dz)| dx * dx + dz * dz);
+
+    offsets.into_iter().find_map(|(dx, dz)| {
+        let (x, z) = (x + dx, z + dz);
+        let floor = golem_ground(world, x, z)?;
+        // Same height as the villager, give or take a step, so not on a roof or in a pit.
+        ((floor + 1 - feet).abs() <= WORKSTATION_STEP).then_some((
+            f64::from(x) + 0.5,
+            f64::from(floor + 1),
+            f64::from(z) + 0.5,
+        ))
+    })
+}
+
+/// The height of the ground at a spot, if it's solid and has room above for a golem, which is
+/// almost three blocks tall. Unlike workstations, golems may stand on streets.
+fn golem_ground(world: &World, x: i32, z: i32) -> Option<i32> {
+    let mut y = world.get_top_block_y(x, z);
+    for _ in 0..2 {
+        if is_clear(world, x, y, z) {
+            y -= 1;
+        }
+    }
+    let ground = world.get_block_state(BlockPos { x, y, z });
+    if !ground.is_solid || ground.is_liquid {
+        return None;
+    }
+    (1..=3).all(|dy| is_clear(world, x, y + dy, z)).then_some(y)
 }
 
 /// Open ground next to a villager for its workstation, nearest first.

@@ -1,6 +1,6 @@
 [package]
 name = "megacities"
-description = "Villages full of homes, with a villager of every profession"
+description = "Villages full of homes, with a villager of every profession and iron golems to guard them"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

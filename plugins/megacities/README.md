@@ -1,11 +1,11 @@
 # megacities
 
-Villages full of homes, where every villager has a bed and every profession has someone doing it: armorer, butcher, cartographer, cleric, farmer, fisherman, fletcher, leatherworker, librarian, mason, shepherd, toolsmith and weaponsmith.
+Villages full of homes, where every villager has a bed and every profession has someone doing it: armorer, butcher, cartographer, cleric, farmer, fisherman, fletcher, leatherworker, librarian, mason, shepherd, toolsmith and weaponsmith. Iron golems keep them safe, more of them the bigger the village.
 
 It comes in two parts:
 
 - **A datapack** that changes which buildings villages are made of. Homes come up three times as often, and the empty lots between buildings are gone. Every home brings one villager per bed, so more homes means more villagers, and each of them has a bed.
-- **A plugin** that makes sure every profession is there. Once a village has settled, it gives each profession nobody has yet to an unemployed villager and places that profession's workstation next to them.
+- **A plugin** that makes sure every profession is there and the village is guarded. Once a village has settled, it gives each profession nobody has yet to an unemployed villager and places that profession's workstation next to them. It also adds iron golems, one for every 10 villagers, spread out across the village.
 
 ## Setup
 
@@ -70,15 +70,18 @@ About a minute after you arrive at a village, the plugin hands out the missing j
 
 ```
 megacities gave jobs in the village at 1248 -560: armorer, cartographer, mason
+megacities added 4 iron golems to the village at 1248 -560, which now has 5
 ```
 
-Each of those villagers switches to its job outfit, with its workstation next to it. At night, every villager should find a bed.
+Each of those villagers switches to its job outfit, with its workstation next to it. At night, every villager should find a bed. The golems stroll around the village and fight monsters that come too close.
 
 ## How it works
 
 Every 5 seconds the plugin looks for villages within 48 blocks of a player. It finds them the same way village-roads does: the game picks village spots from the world seed alone, so the plugin can work out where each one starts.
 
 When the chunks around a village have loaded, the plugin waits another minute, so villagers can take the workstations in the village's own workshops first. Then it counts the villagers living within 128 blocks of the center. For each profession nobody there has, it picks an unemployed adult villager, places that profession's workstation on open ground next to them, and gives them the job.
+
+Then it makes sure there's one iron golem for every 10 villagers, rounded up, counting golems the village already has. So a small village has at least one, and a megacity with 50 villagers has five. To spread them out, each new golem goes next to the villager who is farthest from every golem so far. A village without golems gets its first one next to the villager nearest the center.
 
 ## Things to know
 
@@ -87,8 +90,10 @@ When the chunks around a village have loaded, the plugin waits another minute, s
 - **New workers start with one experience point,** as if they had traded once. A level 1 villager without any loses its profession whenever it has no workstation claimed, and claiming the one next to it can take a moment. Their trades are novice level, like any new villager's.
 - **Spots without villagers are skipped,** so plains with no village, and zombie villages, get nothing.
 - **Villagers far out in a very large village may not be counted** if their chunks aren't loaded yet. The plugin may then hand out a profession the village already has.
-- **Each village is done once,** after every profession is there. The plugin saves a mark in the village's start chunk, so it isn't looked at again after a restart.
-- **Villages in an existing world** get their missing jobs from the plugin, but keep their buildings. Only land generated after the datapack is installed gets the extra homes.
+- **Golems are only added once.** The plugin doesn't replace golems that die. Villagers can still summon new ones themselves, as in vanilla.
+- **Golems stand on solid ground** within 4 blocks of a villager, at about the height they stand, with room for their height above. Unlike workstations, they may stand on streets.
+- **Each village is done once,** after every profession is there and it has its golems. The plugin saves a mark for each in the village's start chunk, so it isn't looked at again after a restart.
+- **Villages in an existing world** get their missing jobs and golems from the plugin, including villages it already handed out jobs in before golems were added. They keep their buildings. Only land generated after the datapack is installed gets the extra homes.
 - **Only the overworld** has villages.
 
 ## Adjusting
@@ -96,7 +101,7 @@ When the chunks around a village have loaded, the plugin waits another minute, s
 | To change | Change |
 | --- | --- |
 | How much more often homes come up | `HOME_WEIGHT_MULTIPLIER` in [`make_datapack.py`](make_datapack.py), then rebuild the datapack |
-| How close a player must be, how long villages settle, how far villages reach | The constants at the top of [`src/lib.rs`](src/lib.rs), then rebuild the plugin |
+| How close a player must be, how long villages settle, how far villages reach, how many villagers each golem guards | The constants at the top of [`src/lib.rs`](src/lib.rs), then rebuild the plugin |
 | Which ground workstations may stand on | `GROUND` in [`src/lib.rs`](src/lib.rs) |
 
 A rebuilt datapack only affects villages generated afterwards.

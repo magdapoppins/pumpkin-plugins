@@ -10,7 +10,7 @@ Welcome to read, copy and change.
 | [bed-teleport](plugins/bed-teleport) | `/bed` teleports you back to your bed |
 | [rainbow-flowers](plugins/rainbow-flowers) | Flowers near players keep changing into other flowers |
 | [village-roads](plugins/village-roads) | Paths run between neighbouring villages, so you can follow one to the next |
-| [megacities](plugins/megacities) | Villages full of homes, with a villager of every profession |
+| [megacities](plugins/megacities) | Villages full of homes, with a villager of every profession and iron golems to guard them |
 
 ## Requirements
 
