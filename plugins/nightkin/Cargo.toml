@@ -10,5 +10,6 @@ publish.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
+fastrand.workspace = true
 pumpkin-plugin-api-v0_2.workspace = true
 tracing.workspace = true

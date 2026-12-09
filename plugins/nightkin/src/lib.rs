@@ -32,18 +32,20 @@ const NIGHTKIN_TICKS: u32 = 3 * 60 * 20;
 const EAT_CHECK_TICKS: u64 = 40;
 /// Monsters this close that were already chasing you stop when you become nightkin, in blocks.
 const CALM_RADIUS: f64 = 32.0;
+/// How many of its `sells` trades each monster offers.
+const OFFERS: usize = 3;
 
 /// Players who are nightkin right now, by entity id, with the task that will end it.
 /// Events about targets and damage only tell us entity ids, so that's what we key on.
 static NIGHTKIN: Mutex<BTreeMap<i32, u32>> = Mutex::new(BTreeMap::new());
-/// The shop each player has open, by entity id.
-static OPEN_SHOPS: Mutex<BTreeMap<i32, &'static Shop>> = Mutex::new(BTreeMap::new());
+/// The trades each player has open, by entity id, in slot order.
+static OPEN_SHOPS: Mutex<BTreeMap<i32, Vec<&'static Trade>>> = Mutex::new(BTreeMap::new());
 
 fn nightkin() -> MutexGuard<'static, BTreeMap<i32, u32>> {
     NIGHTKIN.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn open_shops() -> MutexGuard<'static, BTreeMap<i32, &'static Shop>> {
+fn open_shops() -> MutexGuard<'static, BTreeMap<i32, Vec<&'static Trade>>> {
     OPEN_SHOPS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -75,55 +77,108 @@ const fn trade(pay_count: u8, pay: &'static str, get_count: u8, get: &'static st
 
 struct Shop {
     name: &'static str,
-    trades: &'static [Trade],
+    /// Every monster of this kind offers this, so there's always a way to earn emeralds.
+    buys: Trade,
+    /// Each monster offers its own `OFFERS` of these, so it's worth visiting more than one.
+    sells: &'static [Trade],
 }
 
-// Every monster buys what it drops for an emerald, and sells something that suits it.
+impl Shop {
+    /// The trades one monster offers, in slot order.
+    ///
+    /// The picks are seeded with the monster's entity id, so the same monster always offers
+    /// the same trades. Otherwise closing and reopening its shop would reroll them.
+    fn trades_of(&'static self, monster_id: i32) -> Vec<&'static Trade> {
+        let mut rng = fastrand::Rng::with_seed(monster_id as u64);
+        let mut trades = vec![&self.buys];
+        trades.extend(rng.choose_multiple(self.sells, OFFERS));
+        trades
+    }
+}
+
+// Each monster buys one thing for an emerald, mostly what it drops, and sells things that suit it.
 static ZOMBIE: Shop = Shop {
     name: "Zombie",
-    trades: &[
-        trade(8, "rotten_flesh", 1, "emerald"),
+    buys: trade(8, "rotten_flesh", 1, "emerald"),
+    sells: &[
         trade(1, "emerald", 2, "carrot"),
+        trade(1, "emerald", 2, "potato"),
+        trade(1, "emerald", 1, "carved_pumpkin"),
+        trade(1, "emerald", 4, "feather"),
         trade(2, "emerald", 1, "iron_ingot"),
+        trade(3, "emerald", 1, "iron_shovel"),
+        trade(4, "emerald", 1, "iron_sword"),
+        trade(5, "emerald", 1, "iron_helmet"),
     ],
 };
 static SKELETON: Shop = Shop {
     name: "Skeleton",
-    trades: &[
-        trade(10, "bone", 1, "emerald"),
+    buys: trade(10, "bone", 1, "emerald"),
+    sells: &[
         trade(1, "emerald", 16, "arrow"),
+        trade(1, "emerald", 8, "bone_meal"),
+        trade(2, "emerald", 4, "spectral_arrow"),
         trade(3, "emerald", 1, "bow"),
+        trade(3, "emerald", 1, "chainmail_boots"),
+        trade(4, "emerald", 1, "crossbow"),
+        trade(4, "emerald", 1, "chainmail_helmet"),
+        trade(12, "emerald", 1, "skeleton_skull"),
     ],
 };
 static CREEPER: Shop = Shop {
     name: "Creeper",
-    trades: &[
-        trade(5, "gunpowder", 1, "emerald"),
+    buys: trade(5, "gunpowder", 1, "emerald"),
+    sells: &[
+        trade(1, "emerald", 8, "sand"),
+        trade(1, "emerald", 2, "fire_charge"),
+        trade(1, "emerald", 3, "firework_rocket"),
+        trade(2, "emerald", 1, "flint_and_steel"),
         trade(3, "emerald", 1, "tnt"),
         trade(8, "emerald", 1, "music_disc_cat"),
+        trade(8, "emerald", 1, "music_disc_13"),
+        trade(12, "emerald", 1, "creeper_head"),
     ],
 };
 static SPIDER: Shop = Shop {
     name: "Spider",
-    trades: &[
-        trade(8, "string", 1, "emerald"),
+    buys: trade(8, "string", 1, "emerald"),
+    sells: &[
         trade(1, "emerald", 2, "cobweb"),
+        trade(1, "emerald", 2, "spider_eye"),
+        trade(1, "emerald", 2, "brown_mushroom"),
+        trade(1, "emerald", 4, "white_wool"),
+        trade(2, "emerald", 1, "lead"),
+        trade(2, "emerald", 1, "fishing_rod"),
+        trade(2, "emerald", 1, "fermented_spider_eye"),
         trade(4, "emerald", 1, "saddle"),
     ],
 };
 static ENDERMAN: Shop = Shop {
     name: "Enderman",
-    trades: &[
+    buys: trade(2, "ender_pearl", 1, "emerald"),
+    sells: &[
         trade(1, "emerald", 4, "chorus_fruit"),
+        trade(1, "emerald", 4, "grass_block"),
+        trade(1, "emerald", 8, "end_stone"),
+        trade(1, "emerald", 4, "purpur_block"),
+        trade(2, "emerald", 2, "obsidian"),
         trade(4, "emerald", 1, "ender_pearl"),
+        trade(8, "emerald", 1, "ender_eye"),
+        trade(10, "emerald", 1, "shulker_shell"),
     ],
 };
 static WITCH: Shop = Shop {
     name: "Witch",
-    trades: &[
-        trade(16, "sweet_berries", 1, "emerald"),
+    buys: trade(16, "sweet_berries", 1, "emerald"),
+    sells: &[
         trade(1, "emerald", 4, "redstone"),
         trade(1, "emerald", 4, "glowstone_dust"),
+        trade(1, "emerald", 3, "glass_bottle"),
+        trade(1, "emerald", 4, "sugar"),
+        trade(2, "emerald", 2, "nether_wart"),
+        trade(3, "emerald", 1, "blaze_powder"),
+        trade(3, "emerald", 1, "glistering_melon_slice"),
+        trade(4, "emerald", 1, "brewing_stand"),
     ],
 };
 
@@ -461,7 +516,8 @@ impl EventHandler<PlayerInteractEntityEvent> for OpenShop {
 
         // One right-click can reach us more than once (per hand, and per packet kind above).
         // Only the first one opens the shop.
-        if open_shops().insert(id, shop).is_some() {
+        let trades = shop.trades_of(click.entity_id);
+        if open_shops().insert(id, trades.clone()).is_some() {
             return;
         }
 
@@ -469,7 +525,7 @@ impl EventHandler<PlayerInteractEntityEvent> for OpenShop {
         let gui = Gui::new(Screen::Generic9x1, title);
         gui.set_allow_grab_items(false).await;
         gui.set_allow_put_items(false).await;
-        for (slot, trade) in (0..).zip(shop.trades) {
+        for (slot, trade) in (0..).zip(trades) {
             gui.set_item(slot, trade_icon(trade).await).await;
         }
         player.open_gui(gui).await;
@@ -499,7 +555,7 @@ impl EventHandler<InventoryClickEvent> for ShopClick {
         let Ok(click) = event.get() else {
             return;
         };
-        let Some(shop) = open_shops().get(&entity_id(&click.player)).copied() else {
+        let Some(trades) = open_shops().get(&entity_id(&click.player)).cloned() else {
             return;
         };
         // Shops are one-row chests. If some other window is open, we missed the shop closing,
@@ -517,7 +573,7 @@ impl EventHandler<InventoryClickEvent> for ShopClick {
         let plain_click = matches!(click.click_type, ClickType::Left | ClickType::Right);
         let Some(trade) = usize::try_from(click.slot)
             .ok()
-            .and_then(|slot| shop.trades.get(slot))
+            .and_then(|slot| trades.get(slot).copied())
         else {
             return;
         };
