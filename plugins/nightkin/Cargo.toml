@@ -1,0 +1,15 @@
+[package]
+name = "nightkin"
+description = "Eat sweet berries to become nightkin for a while: monsters leave you alone and trade with you"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+fastrand.workspace = true
+pumpkin-plugin-api-v0_2.workspace = true
+tracing.workspace = true
