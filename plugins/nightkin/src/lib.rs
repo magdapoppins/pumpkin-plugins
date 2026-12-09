@@ -438,9 +438,9 @@ impl EventHandler<PlayerInteractEntityEvent> for OpenShop {
         };
         let player = click.player;
         let id = entity_id(&player);
-        // A right-click also sends `interact-at` with the exact spot clicked. One is enough.
-        if click.cancelled || click.action != EntityInteractionAction::Interact || !is_nightkin(id)
-        {
+        // Clients before 26.1 send both `interact` and `interact-at` for one right-click, while
+        // newer ones only send `interact-at`. So take either; the check below skips repeats.
+        if click.cancelled || click.action == EntityInteractionAction::Attack || !is_nightkin(id) {
             return;
         }
 
@@ -459,7 +459,7 @@ impl EventHandler<PlayerInteractEntityEvent> for OpenShop {
             return;
         };
 
-        // The game sends a right-click for each hand, so this can run twice in a row.
+        // One right-click can reach us more than once (per hand, and per packet kind above).
         // Only the first one opens the shop.
         if open_shops().insert(id, shop).is_some() {
             return;
