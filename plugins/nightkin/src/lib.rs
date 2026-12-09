@@ -1,4 +1,4 @@
-//! nightkin: eat a beetroot and, for a few minutes, monsters treat you as one of their own.
+//! nightkin: eat sweet berries and, for a few minutes, monsters treat you as one of their own.
 //! They won't attack you, and right-clicking one opens its shop.
 //!
 //! Pumpkin's villager trading screen isn't available to plugins, so a shop is a one-row chest
@@ -243,7 +243,7 @@ impl Plugin for Nightkin {
     async fn on_load(&self, context: Context) -> Result<()> {
         // `true` = the handler may cancel the event, `false` = it only reads it.
         context.register_event_handler::<PlayerItemConsumeEvent, _>(
-            EatBeetroot,
+            EatSweetBerries,
             EventPriority::Normal,
             false,
         );
@@ -294,7 +294,7 @@ async fn become_nightkin(player: &Player) {
             );
         }
     });
-    // Eating another beetroot starts the time again, so the old ending must not happen.
+    // Eating more sweet berries starts the time again, so the old ending must not happen.
     let earlier_end = nightkin().insert(id, end_task);
     if let Some(task) = earlier_end {
         cancel_task(task);
@@ -337,16 +337,16 @@ async fn become_nightkin(player: &Player) {
     }
 }
 
-/// Starts nightkin when a player eats a beetroot.
-struct EatBeetroot;
+/// Starts nightkin when a player eats sweet berries.
+struct EatSweetBerries;
 
-impl EventHandler<PlayerItemConsumeEvent> for EatBeetroot {
+impl EventHandler<PlayerItemConsumeEvent> for EatSweetBerries {
     async fn handle(&self, _server: Server, event: EventRef<'_, PlayerItemConsumeEvent>) {
         let Ok(eat) = event.get() else {
             return;
         };
         let item = eat.item_name.trim_start_matches("minecraft:");
-        if eat.cancelled || item != "beetroot" {
+        if eat.cancelled || item != "sweet_berries" {
             return;
         }
 

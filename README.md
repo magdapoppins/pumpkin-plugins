@@ -11,7 +11,7 @@ Welcome to read, copy and change.
 | [rainbow-flowers](plugins/rainbow-flowers) | Flowers near players keep changing into other flowers |
 | [village-roads](plugins/village-roads) | Paths run between neighbouring villages, so you can follow one to the next |
 | [megacities](plugins/megacities) | Villages full of homes, with a villager of every profession |
-| [nightkin](plugins/nightkin) | Eat a beetroot and monsters leave you alone and trade with you for a while |
+| [nightkin](plugins/nightkin) | Eat sweet berries and monsters leave you alone and trade with you for a while |
 
 ## Requirements
 

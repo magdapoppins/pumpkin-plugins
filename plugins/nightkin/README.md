@@ -1,10 +1,10 @@
 # nightkin
 
-Eat a beetroot and, for 3 minutes, you're **nightkin**: monsters treat you as one of their own. They won't attack you, and if you right-click one, it opens its shop.
+Eat sweet berries and, for 3 minutes, you're **nightkin**: monsters treat you as one of their own. They won't attack you, and if you right-click one, it opens its shop.
 
 ## How it works
 
-- **Becoming nightkin.** Eat a beetroot (the vegetable, not beetroot soup). You have to actually eat it, so in Survival you need to be hungry, just like with any food. In Creative you can eat it any time. You get Night Vision for the same 3 minutes, and its icon shows how much time is left. Eating another one starts the 3 minutes again.
+- **Becoming nightkin.** Eat sweet berries. Point away from the ground while you eat, or you plant a bush instead. You have to actually eat it, so in Survival you need to be hungry, just like with any food. In Creative you can eat it any time. You get Night Vision for the same 3 minutes, and its icon shows how much time is left. Eating more starts the 3 minutes again.
 - **Monsters leave you alone.** They won't pick you as a target, and ones already chasing you within 32 blocks give up. A monster that was mid-swing when you ate can't hurt you either.
 - **Don't start a fight.** If you hit a monster, you stop being nightkin straight away.
 - **Trading.** Right-click a monster to open its shop. Each slot shows what you get, and its description says what it costs. Click it to trade. The payment comes out of your inventory, and if your inventory is full, the goods drop at your feet.

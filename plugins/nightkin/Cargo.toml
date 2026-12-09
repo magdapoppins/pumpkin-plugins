@@ -1,6 +1,6 @@
 [package]
 name = "nightkin"
-description = "Eat a beetroot to become nightkin for a while: monsters leave you alone and trade with you"
+description = "Eat sweet berries to become nightkin for a while: monsters leave you alone and trade with you"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
